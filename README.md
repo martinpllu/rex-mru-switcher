@@ -1,0 +1,53 @@
+# rex-mru-switcher
+
+A most-recently-used tab switcher for [Rex](https://www.superlogical.com/rex).
+Press a key to open a menu of every tab in every session, most recent first.
+Use the arrow keys and Return to switch, or type to filter.
+
+The tab you're in is left out, so the first row is the tab you were in before.
+A tab you've never looked at, such as one a script created, is placed by when
+it was created and marked "new".
+
+## How it works
+
+Rex has no API that lists tabs by recent use, so there are two parts:
+
+- `mru_watch.lua` runs in the background and records when the Rex app shows
+  each tab, in `~/.local/state/rex-mru/tabs.json`. Rex has no event for "the
+  app is showing this tab", but each time the app shows a tab the server sends
+  `terminal.size_changed` with the app as owner, and the watcher uses that.
+- `mru_tabs.lua` defines the `mru_tabs` action, which reads that file, shows
+  the menu, and switches to the tab you choose.
+
+## Install
+
+Requires macOS and Rex.
+
+1. Clone this repo.
+2. Load the menu from `~/.config/rex/init.lua`, with the path to your clone:
+
+   ```lua
+   package.path = os.getenv("HOME") .. "/src/rex-mru-switcher/?.lua;" .. package.path
+   require("mru_tabs").setup{ key = "cmd+\\" }
+   ```
+
+   Then run `rex config reload`. Pass `key = false` to bind no key and run
+   "Recent Tabs…" from the command palette instead.
+3. Start the watcher at login, from a Rex terminal:
+
+   ```sh
+   ./install-watcher.sh
+   ```
+
+   It writes `~/Library/LaunchAgents/local.rex-mru-watch.plist` and logs to
+   `~/Library/Logs/rex-mru-watch.log`. Run it again if you move the clone.
+
+## Limits
+
+- Without the watcher the menu still opens, but the order stops updating.
+- Only tabs the Rex app shows count as used. A tab a script focuses in the
+  background doesn't move up.
+- A shortcut recorded in Rex's settings takes priority over one in
+  `init.lua`. If the key does nothing, check it isn't bound there.
+- The watcher depends on how the app behaves today, not on a documented
+  guarantee, so a Rex update could break the ordering.
