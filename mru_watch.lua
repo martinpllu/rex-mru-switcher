@@ -62,7 +62,7 @@ local function tab_list()
         window_id = window.window_id,
         session_id = session_id,
         session = session.label,
-        title = (title and title ~= "") and title or window.label,
+        title = mru.tab_name(window, title),
         block_ids = window.block_ids,
       }
     end

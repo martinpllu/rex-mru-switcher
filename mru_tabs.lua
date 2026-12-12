@@ -143,8 +143,24 @@ function M.window_block_ids(window)
   return ids
 end
 
+-- Whether someone named the tab. Rex's default label is "Window " and the
+-- last 8 characters of the window's ID.
+function M.has_own_label(window)
+  local label, id = window.label, window.window_id
+  return label ~= nil and label ~= "" and not (id and label == "Window " .. id:sub(-8))
+end
+
+-- The tab's name as the app shows it: the label someone gave it, otherwise
+-- its terminal's title, otherwise the default label.
+function M.tab_name(window, title)
+  if M.has_own_label(window) then return window.label end
+  if title and title ~= "" then return title end
+  return window.label
+end
+
 local function tab_title(api, session_id, window)
-  return M.block_title(api, session_id, window.focused_block_id) or window.label
+  if M.has_own_label(window) then return window.label end
+  return M.tab_name(window, M.block_title(api, session_id, window.focused_block_id))
 end
 
 -- Every tab on one server, except the active tab of the session
