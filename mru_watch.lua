@@ -1,13 +1,20 @@
 -- Records when the Rex app shows each tab, for the menu in mru_tabs.lua.
 -- Run it for as long as Rex runs: rex do mru_watch.lua --all
 --
+-- It hears one server. For the sessions on another host, run a second copy
+-- on this machine: rex -S HOST do mru_watch.lua --all host=NAME
+-- NAME is the app's name for the host, as the session switcher shows it,
+-- which can differ from HOST, the label in rex hosts.
+--
 -- Rex has no event for "the app is now showing this tab". But each time the
 -- app shows a tab, it applies its size to that tab's terminal, and the server
 -- sends terminal.size_changed with the app's client ID as owner.
 
 local dir = (os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state"))
   .. "/rex-mru"
-local path = dir .. "/tabs.json"
+-- One file for each server. Must match mru_tabs.lua.
+local host = rex.args and rex.args.host
+local path = dir .. "/tabs" .. (host and ("-" .. tostring(host):gsub("[^%w._-]", "_")) or "") .. ".json"
 local MAX_TABS = 300
 
 rex.exec{ "mkdir", "-p", dir }

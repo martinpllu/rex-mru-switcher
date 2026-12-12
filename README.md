@@ -1,7 +1,8 @@
 # rex-mru-switcher
 
 A most-recently-used tab switcher for [Rex](https://www.superlogical.com/rex).
-Press a key to open a menu of every tab in every session, most recent first.
+Press a key to open a menu of every tab in every session, on every host the
+app is connected to, most recent first.
 Use the arrow keys and Return to switch, or type to filter.
 
 The tab you're in is left out, so the first row is the tab you were in before.
@@ -41,6 +42,34 @@ Requires macOS and Rex.
 
    It writes `~/Library/LaunchAgents/local.rex-mru-watch.plist` and logs to
    `~/Library/Logs/rex-mru-watch.log`. Run it again if you move the clone.
+
+## Remote hosts
+
+The menu lists tabs on every host the Rex app is connected to, and switches
+to them.
+
+- Turn on Remote Control in Rex's Settings under General. Switching to a tab
+  on another host goes through the app's connection to that host, which
+  needs it.
+- Run a watcher for each host, on this machine:
+
+  ```sh
+  rex -S HOST do mru_watch.lua --all host=NAME
+  ```
+
+  HOST is the host's label in `rex hosts`. NAME is the app's name for the
+  host, as the session switcher (Cmd+.) shows it above the host's sessions.
+  The two can differ. With the wrong NAME, that host's tabs still appear but
+  are marked "new" and ordered by when they were created. `install-watcher.sh`
+  doesn't set these up yet.
+
+When you open the menu from a tab on another host, Rex gives the action no way
+to call this machine's server, so the menu runs the `rex` command to list and
+switch to local tabs. If it can't find `rex`, pass its path:
+`setup{ rex = "/path/to/rex" }`.
+
+Pass `debug = true` to `setup` to log each run to
+`~/.local/state/rex-mru/debug.log`.
 
 ## Limits
 
