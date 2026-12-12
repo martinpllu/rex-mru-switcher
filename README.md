@@ -17,8 +17,15 @@ Rex has no API that lists tabs by recent use, so there are two parts:
   each tab, in `~/.local/state/rex-mru/tabs.json`. Rex has no event for "the
   app is showing this tab", but each time the app shows a tab the server sends
   `terminal.size_changed` with the app as owner, and the watcher uses that.
+  It also keeps the list of tabs and their titles in the same file, updated
+  from Rex's events and listed again each minute.
 - `mru_tabs.lua` defines the `mru_tabs` action, which reads that file, shows
   the menu, and switches to the tab you choose.
+
+Listing a server's tabs takes a request for each session and for each tab's
+title, one at a time. On another host that adds up to a second or more, so
+the menu uses the watcher's list. If the list is missing or more than three
+minutes old, the menu asks the server instead.
 
 ## Install
 
@@ -73,7 +80,10 @@ Pass `debug = true` to `setup` to log each run to
 
 ## Limits
 
-- Without the watcher the menu still opens, but the order stops updating.
+- Without the watcher the menu still opens, but the order stops updating and
+  the menu is slower to open, most of all with tabs on other hosts.
+- A tab the watcher hasn't heard about yet, such as one opened in the last
+  moment, may be missing from the menu for a second or so.
 - Only tabs the Rex app shows count as used. A tab a script focuses in the
   background doesn't move up.
 - A shortcut recorded in Rex's settings takes priority over one in

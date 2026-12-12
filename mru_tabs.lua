@@ -35,12 +35,24 @@ local function state_path(label)
   return state_dir .. "/tabs-" .. label:gsub("[^%w._-]", "_") .. ".json"
 end
 
-local function read_seen(label)
+-- The menu uses the tabs a watcher listed when the list is at most this many
+-- seconds old. The watcher lists every session again each minute.
+M.LIST_MAX_AGE = 180
+
+-- What a watcher keeps for one server: `seen`, and `tabs` if its list is
+-- recent enough to use.
+local function read_state(label)
   local f = io.open(state_path(label), "r")
   if not f then return {} end
   local data = rex.json.decode(f:read("*a"))
   f:close()
-  return type(data) == "table" and type(data.seen) == "table" and data.seen or {}
+  if type(data) ~= "table" then return {} end
+  local fresh = type(data.listed_at) == "number"
+    and os.time() - data.listed_at <= M.LIST_MAX_AGE
+  return {
+    seen = type(data.seen) == "table" and data.seen or {},
+    tabs = fresh and type(data.tabs) == "table" and data.tabs or nil,
+  }
 end
 
 -- Rex IDs are UUIDv7, whose first 48 bits are the creation time in
@@ -104,7 +116,7 @@ end
 
 -- Most session methods work only on a connection attached to the session,
 -- and attaching returns the view too.
-local function session_view(api, session_id)
+function M.session_view(api, session_id)
   local view = api.call("session.view", { session_id = session_id })
   if view then return view end
   local attached, err = api.call("session.attach", { session_id = session_id })
@@ -112,14 +124,27 @@ local function session_view(api, session_id)
   return attached and attached.view
 end
 
-local function tab_title(api, session_id, window)
+-- A terminal's title, or nil if it has none.
+function M.block_title(api, session_id, block_id)
   local result = api.block.call("com.superlogical.terminal", "title", {
     session_id = session_id,
-    block_id = window.focused_block_id,
+    block_id = block_id,
   })
   local title = result and result.title
   if title and title ~= "" then return title end
-  return window.label
+end
+
+-- Every block in a window from session.view, floating layers included.
+function M.window_block_ids(window)
+  local ids = {}
+  for _, layer in ipairs(window.layers or {}) do
+    for _, block in ipairs(layer.blocks or {}) do ids[#ids + 1] = block.block_id end
+  end
+  return ids
+end
+
+local function tab_title(api, session_id, window)
+  return M.block_title(api, session_id, window.focused_block_id) or window.label
 end
 
 -- Every tab on one server, except the active tab of the session
@@ -131,7 +156,7 @@ function M.server_tabs(api, current_session_id)
   local list, err = api.call("session.list")
   if not list then log("session.list failed", err) end
   for _, session in ipairs(list and list.sessions or {}) do
-    local view = session_view(api, session.session_id)
+    local view = M.session_view(api, session.session_id)
     local current = session.session_id == current_session_id
       and view and view.active_window_id
     for _, window in ipairs(view and view.windows or {}) do
@@ -162,17 +187,34 @@ end
 function M.tabs(ctx)
   local tabs = {}
   for _, server in ipairs(servers(ctx)) do
-    local seen = read_seen(server.label)
-    local list
-    if server.api then
-      local current = server.label == ctx.server and ctx.session_id or nil
-      list = M.server_tabs(server.api, current)
-    else
-      list = own_server_tabs()
+    local state = read_state(server.label)
+    local seen = state.seen or {}
+    local list, from = state.tabs, "watcher"
+    if list and server.label == ctx.server then
+      -- Leave out the tab the menu was opened from.
+      local kept = {}
+      for _, tab in ipairs(list) do
+        local current = false
+        for _, id in ipairs(tab.block_ids or {}) do
+          if id == ctx.block_id then current = true end
+        end
+        if not current then kept[#kept + 1] = tab end
+      end
+      list = kept
+    elseif not list then
+      -- No watcher, or it has stopped: ask the server.
+      from = "server"
+      if server.api then
+        local current = server.label == ctx.server and ctx.session_id or nil
+        list = M.server_tabs(server.api, current)
+      else
+        list = own_server_tabs()
+      end
     end
-    log("server", server.label or "(own)", "tabs", #list)
+    log("server", server.label or "(own)", "tabs", #list, "from", from)
     for _, tab in ipairs(list) do
       tab.server = server.label
+      tab.block_ids = nil
       tab.visited = seen[tab.window_id] ~= nil
       tab.time = seen[tab.window_id] or created_ms(tab.window_id)
       tabs[#tabs + 1] = tab
@@ -259,6 +301,7 @@ local function run(ctx)
       detail = not tab.visited and "new" or nil,
     }
   end
+  log("showing menu", #items)
   local id, why, detail = rex.ui.pick{
     title = "Recent tabs",
     placeholder = "Filter tabs",
