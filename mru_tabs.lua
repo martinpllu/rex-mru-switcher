@@ -212,7 +212,10 @@ end
 -- client there, which needs Remote Control turned on in the app's settings.
 local function select_tab(ctx, tab)
   local args = { session_id = tab.session_id, window_id = tab.window_id }
-  if tab.server == ctx.server then
+  -- rex.client.queue hands the action to the app on its own server, which
+  -- doesn't know another server's sessions. So queue only tabs on the app's
+  -- own server, and only when the menu was opened there.
+  if not tab.server and not ctx.server then
     rex.client.queue("session.select", args)
     return
   end
